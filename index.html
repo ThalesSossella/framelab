@@ -1,0 +1,3061 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>FRAMELAB — AI Camera & Film Lab</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script type="module">
+    import exifr from 'https://esm.sh/exifr@7.1.3';
+    window.exifr = exifr;
+  </script>
+  <style>
+    :root {
+      --bg-oled: #09090b;
+      --surface-1: #121216;
+      --surface-2: #1a1a20;
+      --glass-bg: rgba(18, 18, 23, 0.74);
+      --glass-strong: rgba(14, 14, 18, 0.88);
+      --glass-border: rgba(255, 255, 255, 0.12);
+      --glass-border-hover: rgba(255, 255, 255, 0.22);
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.16);
+      --accent-glow: rgba(245, 158, 11, 0.35);
+      --ready: #10b981;
+      --ready-soft: rgba(16, 185, 129, 0.18);
+      --danger: #ef4444;
+      --text: #fafafa;
+      --text-sec: #a1a1aa;
+      --text-dim: #71717a;
+      --radius-lg: 22px;
+      --radius-md: 14px;
+      --radius-pill: 999px;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input, select {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg-oled);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 480px;
+      height: 100dvh;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-oled);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* ================= VIEWS ================= */
+    .view {
+      display: none;
+      width: 100%;
+      height: 100%;
+      flex-direction: column;
+    }
+    .view.active {
+      display: flex;
+    }
+
+    /* ================= TOP BAR (ZERO OVERFLOW) ================= */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+      width: 100%;
+      z-index: 30;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .brand-tag {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      letter-spacing: 0.04em;
+    }
+
+    .top-controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      max-width: 100%;
+    }
+    .top-controls::-webkit-scrollbar { display: none; }
+    .top-controls { min-width: 0; }
+    .top-controls.fade-end {
+      -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
+      mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
+    }
+    @media (max-width: 400px) {
+      .brand-tag { display: none; }
+      .topbar { padding-left: 10px; padding-right: 10px; }
+      .top-controls { gap: 4px; }
+      .top-controls .glass-pill { padding: 0 9px; }
+      .top-controls .glass-pill.icon-only { padding: 0; }
+    }
+    @media (max-width: 340px) {
+      .brand span:nth-child(2) { display: none; }
+    }
+
+    .glass-pill {
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: var(--radius-pill);
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px) saturate(170%);
+      -webkit-backdrop-filter: blur(18px) saturate(170%);
+      border: 1px solid var(--glass-border);
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.2s var(--spring);
+      flex-shrink: 0;
+    }
+
+    .glass-pill:active { transform: scale(0.95); }
+
+    .glass-pill.icon-only {
+      width: 36px;
+      padding: 0;
+    }
+
+    .glass-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .glass-pill.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #09090b;
+      font-weight: 700;
+    }
+
+    /* ================= VIEWFINDER ================= */
+    .viewfinder-stage {
+      flex: 1;
+      min-height: 0;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .viewfinder {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-height: 100%;
+      background: #000;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--glass-border);
+      touch-action: none;
+      transition: aspect-ratio 0.25s var(--spring);
+    }
+
+    .viewfinder.ratio-3-4 { aspect-ratio: 3 / 4; height: auto; max-height: 100%; }
+    .viewfinder.ratio-1-1 { aspect-ratio: 1 / 1; height: auto; max-height: 100%; }
+    .viewfinder.ratio-16-9 { aspect-ratio: 9 / 16; height: 100%; width: auto; max-width: 100%; }
+    .viewfinder.ratio-full { width: 100%; height: 100%; }
+
+    #cameraVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transform-origin: center center;
+      transition: transform 0.15s ease-out, filter 0.15s ease-out;
+    }
+
+    #peakingCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0;
+      mix-blend-mode: screen;
+      transition: opacity 0.2s ease;
+      z-index: 6;
+    }
+    #peakingCanvas.active { opacity: 0.78; }
+
+    /* Composition Grids SVG */
+    .grid-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 8;
+    }
+
+    /* Horizon Level Indicator */
+    .horizon-indicator {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 110px;
+      height: 2px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 9;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .horizon-indicator.visible { display: flex; }
+    .horizon-wing {
+      width: 32px;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.45);
+      border-radius: 2px;
+    }
+    .horizon-bar {
+      width: 38px;
+      height: 2.5px;
+      background: var(--accent);
+      border-radius: 2px;
+      transition: transform 0.1s linear, background 0.2s ease;
+    }
+    .horizon-bar.level { background: var(--ready); box-shadow: 0 0 8px var(--ready); }
+
+    /* Telemetry Status Chip */
+    .hud-telemetry {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      padding: 4px 9px;
+      border-radius: var(--radius-pill);
+      background: rgba(9, 9, 11, 0.65);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--text-sec);
+      z-index: 16;
+      pointer-events: none;
+    }
+
+    /* FRAMED AI HUD PILL */
+    .framed-hud {
+      position: absolute;
+      top: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 20px);
+      max-width: 380px;
+      padding: 9px 12px;
+      border-radius: 16px;
+      background: var(--glass-strong);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 22;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .framed-hud.aligned {
+      border-color: var(--ready);
+      box-shadow: 0 0 22px rgba(16, 185, 129, 0.28);
+    }
+
+    .framed-hud-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .framed-hud-subject {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .framed-hud.aligned .framed-hud-subject { color: var(--ready); }
+
+    .framed-hud-msg {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .framed-hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .framed-score-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .framed-hud.aligned .framed-score-badge {
+      background: var(--ready-soft);
+      color: var(--ready);
+    }
+
+    .framed-zoom-chip {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #09090b;
+      border: none;
+      cursor: pointer;
+    }
+
+    /* FRAMED YELLOW TARGET RETICLE (DRAGGABLE & RESIZABLE) */
+    .framed-reticle {
+      position: absolute;
+      top: 22%;
+      left: 20%;
+      width: 60%;
+      height: 54%;
+      border: 2.5px solid var(--accent);
+      border-radius: 18px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.28), inset 0 0 14px rgba(245, 158, 11, 0.2);
+      z-index: 15;
+      display: none;
+      cursor: grab;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .framed-reticle.animate {
+      transition: top 0.32s var(--spring), left 0.32s var(--spring), width 0.32s var(--spring), height 0.32s var(--spring), border-color 0.25s ease;
+    }
+
+    .framed-reticle.visible { display: block; }
+    .framed-reticle.dragging { transition: none; cursor: grabbing; }
+    .framed-reticle.aligned {
+      border-color: var(--ready);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.16), 0 0 26px rgba(16, 185, 129, 0.45);
+    }
+
+    .framed-reticle-tag {
+      position: absolute;
+      top: -22px;
+      left: 8px;
+      background: var(--accent);
+      color: #09090b;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      pointer-events: none;
+    }
+    .framed-reticle.aligned .framed-reticle-tag {
+      background: var(--ready);
+    }
+
+    .framed-reticle-handle {
+      position: absolute;
+      right: -12px;
+      bottom: -12px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 3px solid #09090b;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.6);
+      cursor: nwse-resize;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .framed-reticle.aligned .framed-reticle-handle { background: var(--ready); }
+
+    /* MIRA FIXA NO CENTRO (estilo Framed): mova o celular até o alvo encostar nela */
+    .framed-aim {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 46px;
+      height: 46px;
+      margin: -23px 0 0 -23px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 12px rgba(0, 0, 0, 0.35);
+      z-index: 17;
+      pointer-events: none;
+      display: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .framed-aim.visible { display: block; }
+    .framed-aim::before {
+      content: '';
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 6px; height: 6px;
+      margin: -3px 0 0 -3px;
+      border-radius: 50%;
+      background: #fff;
+    }
+    .framed-aim.aligned {
+      border-color: var(--ready);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 0 20px rgba(16, 185, 129, 0.75);
+    }
+    .framed-aim.aligned::before { background: var(--ready); }
+    .framed-aim-arrow {
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 0; height: 0;
+      transform: rotate(var(--a, 0deg));
+      display: none;
+    }
+    .framed-aim-arrow::after {
+      content: '';
+      position: absolute;
+      left: -8px; top: -46px;
+      border-left: 8px solid transparent;
+      border-right: 8px solid transparent;
+      border-bottom: 14px solid var(--accent);
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6));
+    }
+
+    .framed-hint-footer {
+      position: absolute;
+      bottom: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.85);
+      background: rgba(9, 9, 11, 0.62);
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      pointer-events: none;
+      z-index: 16;
+      white-space: nowrap;
+      display: none;
+    }
+    .framed-hint-footer.visible { display: block; }
+
+    /* TAP TO FOCUS RING */
+    .focus-ring {
+      position: absolute;
+      width: 66px;
+      height: 66px;
+      border: 2px solid var(--accent);
+      border-radius: 50%;
+      transform: translate(-50%, -50%) scale(1.3);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 19;
+      transition: transform 0.22s var(--spring), opacity 0.22s ease;
+    }
+    .focus-ring::after {
+      content: '';
+      position: absolute;
+      inset: 26px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    .focus-ring.active {
+      transform: translate(-50%, -50%) scale(1);
+      opacity: 1;
+    }
+
+    /* Quick Optical Lens Pills inside bottom of Viewfinder */
+    .lens-bar {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: var(--radius-pill);
+      background: rgba(9, 9, 11, 0.72);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      z-index: 20;
+    }
+
+    .lens-btn {
+      min-width: 38px;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: transparent;
+      color: var(--text-sec);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .lens-btn.active {
+      background: var(--accent);
+      color: #09090b;
+    }
+
+    /* Countdown Overlay */
+    .countdown-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.35);
+      font-size: 84px;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.6);
+      z-index: 30;
+    }
+    .countdown-overlay.active { display: flex; }
+
+    /* Shutter Flash Effect */
+    .shutter-flash {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 35;
+    }
+    .shutter-flash.fire {
+      animation: flashAnim 0.24s ease-out;
+    }
+    @keyframes flashAnim {
+      0% { opacity: 0.85; }
+      100% { opacity: 0; }
+    }
+
+    /* ================= THUMB-FIRST CAMERA DOCK ================= */
+    .camera-dock {
+      padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--bg-oled);
+      flex-shrink: 0;
+    }
+
+    /* Progressive Disclosure Mode Tabs (Thumb Targets >= 44px) */
+    .pro-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .pro-tab-btn {
+      min-height: 40px;
+      border-radius: 12px;
+      background: var(--surface-1);
+      border: 1px solid var(--glass-border);
+      color: var(--text-sec);
+      font-size: 11.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .pro-tab-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Contextual Single-Control Drawer */
+    .pro-drawer {
+      background: var(--surface-1);
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      padding: 8px 12px;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pro-drawer-panel {
+      display: none;
+      width: 100%;
+      align-items: center;
+      gap: 10px;
+    }
+    .pro-drawer-panel.active { display: flex; }
+
+    .drawer-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sec);
+      min-width: 42px;
+      text-transform: uppercase;
+    }
+
+    .drawer-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+      min-width: 48px;
+      text-align: right;
+    }
+
+    input[type="range"].fl-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 32px;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].fl-slider::-webkit-slider-runnable-track {
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.16);
+    }
+    input[type="range"].fl-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2.5px solid #09090b;
+      margin-top: -8.5px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Horizontal Scroll Strip with Edge Fade Masks */
+    .scroll-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      width: 100%;
+      padding: 2px 4px;
+    }
+    .scroll-strip::-webkit-scrollbar { display: none; }
+
+    .chip-btn {
+      min-height: 36px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-2);
+      border: 1px solid var(--glass-border);
+      color: var(--text-sec);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.16s ease;
+    }
+    .chip-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Main Shutter Row */
+    .shutter-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 10px;
+      padding-top: 2px;
+    }
+
+    .gallery-thumb-btn {
+      justify-self: start;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 4px 12px 4px 5px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-1);
+      border: 1px solid var(--glass-border);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .gallery-thumb-preview {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      object-fit: cover;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      overflow: hidden;
+    }
+
+    .shutter-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 3.5px solid #fff;
+      background: transparent;
+      padding: 4px;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.25s ease;
+    }
+    .shutter-btn:active { transform: scale(0.91); }
+    .shutter-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: #fff;
+      transition: background 0.25s ease;
+    }
+    .shutter-btn.aligned { border-color: var(--ready); box-shadow: 0 0 20px rgba(16, 185, 129, 0.35); }
+    .shutter-btn.aligned .shutter-inner { background: var(--ready); }
+
+    .scan-ai-btn {
+      justify-self: end;
+      min-height: 46px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: var(--accent);
+      border: none;
+      color: #09090b;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      box-shadow: 0 4px 16px var(--accent-glow);
+      transition: transform 0.14s ease;
+    }
+    .scan-ai-btn:active { transform: scale(0.95); }
+    .scan-ai-btn.loading { opacity: 0.75; pointer-events: none; }
+
+    /* ================= EDITOR VIEW ================= */
+    .editor-stage {
+      flex: 1;
+      min-height: 0;
+      padding: 8px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      background: #060608;
+    }
+
+    #editorCanvas {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      border-radius: 6px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.75);
+      object-fit: contain;
+    }
+
+    .compare-pill {
+      min-height: 42px;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      background: rgba(14, 14, 18, 0.82);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .compare-pill:active {
+      background: var(--accent);
+      color: #09090b;
+    }
+
+    .editor-dock {
+      background: var(--bg-oled);
+      border-top: 1px solid var(--glass-border);
+      padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+      max-height: 48dvh;
+      overflow-y: auto;
+    }
+
+    .editor-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--surface-1);
+      padding: 4px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--glass-border);
+    }
+
+    .ed-tab {
+      min-height: 36px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: transparent;
+      color: var(--text-sec);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .ed-tab.active {
+      background: var(--surface-2);
+      color: var(--accent);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    .ed-panel { display: none; flex-direction: column; gap: 10px; }
+    .ed-panel.active { display: flex; }
+
+    /* Adjustments Grid */
+    .adj-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .adj-name {
+      font-size: 11.5px;
+      color: var(--text-sec);
+      min-width: 78px;
+      font-weight: 500;
+    }
+
+    /* Polaroid & EXIF Specs Card */
+    .specs-card {
+      background: var(--surface-1);
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 34px;
+    }
+    .switch-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .toggle-checkbox {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .specs-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .specs-grid.full-top .spec-field:first-child {
+      grid-column: 1 / -1;
+    }
+
+    .spec-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .spec-field span {
+      font-size: 10px;
+      color: var(--text-dim);
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .spec-input {
+      width: 100%;
+      height: 34px;
+      padding: 0 9px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--glass-border);
+      color: var(--text);
+      font-size: 12px;
+      font-family: 'Inter', sans-serif;
+    }
+    .spec-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .editor-footer-actions {
+      display: grid;
+      grid-template-columns: auto 1fr 1.6fr;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    /* Recent Captures Strip */
+    .recent-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .recent-strip::-webkit-scrollbar { display: none; }
+    .recent-item {
+      width: 42px;
+      height: 42px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 2px solid transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .recent-item.active { border-color: var(--accent); }
+
+    /* ================= MODAL CRITIQUE SHEET ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 60;
+      padding: 12px;
+    }
+    .modal-backdrop.active { display: flex; }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 460px;
+      background: var(--surface-1);
+      border: 1px solid var(--glass-border);
+      border-radius: 24px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 82dvh;
+      overflow-y: auto;
+      animation: slideUp 0.25s var(--spring);
+    }
+    @keyframes slideUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .score-pill {
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      font-size: 13px;
+    }
+    .critique-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-left: 16px;
+      font-size: 12.5px;
+      color: var(--text-sec);
+      line-height: 1.4;
+    }
+
+    /* Toast Notification */
+    .toast {
+      position: fixed;
+      top: calc(56px + env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: var(--glass-strong);
+      border: 9px solid transparent;
+      border-inline-width: 0;
+      outline: 1px solid var(--glass-border);
+      outline-offset: -1px;
+      color: var(--text);
+      padding: 0 16px;
+      border-radius: 16px;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 80;
+      width: max-content;
+      max-width: min(92vw, 340px);
+      text-align: center;
+      line-height: 1.35;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      max-height: calc(1.35em * 3 + 18px);
+      overflow: hidden;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <input type="file" id="galleryInput" accept="image/*" hidden />
+
+    <!-- ==================== VIEW 1: CAMERA ==================== -->
+    <section id="cameraView" class="view active">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span>FRAMELAB</span>
+          <span class="brand-tag">AI</span>
+        </div>
+        <div class="top-controls">
+          <button id="ratioBtn" class="glass-pill" title="Proporção">3:4</button>
+          <button id="timerBtn" class="glass-pill icon-only" title="Temporizador" aria-label="Temporizador desligado">⏱</button>
+          <button id="coachToggleBtn" class="glass-pill active" title="Diretor IA Framed">COACH</button>
+          <button id="torchBtn" class="glass-pill icon-only" title="Flash/Lanterna" aria-label="Lanterna">⚡</button>
+          <button id="flipCamBtn" class="glass-pill icon-only" title="Alternar Câmera" aria-label="Alternar câmera">🔄</button>
+        </div>
+      </header>
+
+      <div class="viewfinder-stage">
+        <div id="viewfinder" class="viewfinder ratio-3-4">
+          <video id="cameraVideo" autoplay playsinline muted></video>
+          <canvas id="peakingCanvas"></canvas>
+
+          <!-- Composition Grids -->
+          <svg id="gridSvg" class="grid-overlay" viewBox="0 0 300 400" preserveAspectRatio="none"></svg>
+
+          <!-- Horizon Level -->
+          <div id="horizonIndicator" class="horizon-indicator">
+            <span class="horizon-wing"></span>
+            <span id="horizonBar" class="horizon-bar"></span>
+            <span class="horizon-wing"></span>
+          </div>
+
+          <!-- Telemetry Badge -->
+          <div id="telemetryBadge" class="hud-telemetry">3:4 • 1.0x • EV +0.0</div>
+
+          <!-- Framed AI Director HUD -->
+          <div id="framedHud" class="framed-hud">
+            <div class="framed-hud-left">
+              <div class="framed-hud-subject">
+                <span>✦ FRAMED AI</span>
+                <span id="framedSubject">• PRONTO</span>
+              </div>
+              <div id="framedMsg" class="framed-hud-msg">Toque em Escanear ou arraste o quadro amarelo</div>
+            </div>
+            <div class="framed-hud-actions">
+              <button id="applyZoomChip" class="framed-zoom-chip" style="display:none;">1.5x</button>
+              <span id="framedScore" class="framed-score-badge">AI</span>
+            </div>
+          </div>
+
+          <!-- Framed Draggable / Resizable Yellow Target Box -->
+          <div id="framedReticle" class="framed-reticle">
+            <span id="reticleTag" class="framed-reticle-tag">AUTO FRAME</span>
+            <div id="reticleHandle" class="framed-reticle-handle" title="Redimensionar quadro"></div>
+          </div>
+          <div id="framedAim" class="framed-aim"><div id="framedAimArrow" class="framed-aim-arrow"></div></div>
+
+          <div id="framedHintFooter" class="framed-hint-footer">Ajuste o quadro amarelo. Ele trava ao soltar.</div>
+
+          <!-- Tap-to-Focus Ring -->
+          <div id="focusRing" class="focus-ring"></div>
+
+          <!-- Quick Optical Lens Selector -->
+          <div class="lens-bar">
+            <button class="lens-btn" data-zoom="0.8">.8x</button>
+            <button class="lens-btn active" data-zoom="1.0">1x</button>
+            <button class="lens-btn" data-zoom="1.5">1.5x</button>
+            <button class="lens-btn" data-zoom="2.0">2x</button>
+            <button class="lens-btn" data-zoom="3.0">3x</button>
+          </div>
+
+          <div id="countdownOverlay" class="countdown-overlay">3</div>
+          <div id="shutterFlash" class="shutter-flash"></div>
+        </div>
+      </div>
+
+      <!-- Thumb-First Bottom Dock -->
+      <div class="camera-dock">
+        <div class="pro-tabs">
+          <button class="pro-tab-btn active" data-pro-tab="zoom">Lente</button>
+          <button class="pro-tab-btn" data-pro-tab="ev">EV</button>
+          <button class="pro-tab-btn" data-pro-tab="focus">Foco</button>
+          <button class="pro-tab-btn" data-pro-tab="grid">Grade</button>
+        </div>
+
+        <div class="pro-drawer">
+          <!-- Zoom Drawer -->
+          <div id="drawer-zoom" class="pro-drawer-panel active">
+            <span class="drawer-label">Zoom</span>
+            <input id="zoomSlider" class="fl-slider" type="range" min="0.8" max="4.0" step="0.1" value="1.0" />
+            <span id="zoomVal" class="drawer-val">1.0x</span>
+          </div>
+
+          <!-- EV Drawer -->
+          <div id="drawer-ev" class="pro-drawer-panel">
+            <span class="drawer-label">EV</span>
+            <input id="evSlider" class="fl-slider" type="range" min="-2.0" max="2.0" step="0.1" value="0.0" />
+            <span id="evVal" class="drawer-val">+0.0</span>
+          </div>
+
+          <!-- Focus Drawer (Safe 0..100 + Peaking) -->
+          <div id="drawer-focus" class="pro-drawer-panel">
+            <span class="drawer-label">Foco</span>
+            <input id="focusSlider" class="fl-slider" type="range" min="0" max="100" step="1" value="0" />
+            <span id="focusVal" class="drawer-val">AUTO</span>
+            <button id="peakingBtn" class="chip-btn" style="min-height:30px;padding:0 8px;font-size:10px;">Peak</button>
+          </div>
+
+          <!-- Grid Drawer -->
+          <div id="drawer-grid" class="pro-drawer-panel">
+            <div class="scroll-strip">
+              <button class="chip-btn active" data-grid="thirds">Terços</button>
+              <button class="chip-btn" data-grid="golden">Áurea</button>
+              <button class="chip-btn" data-grid="diagonals">Diagonais</button>
+              <button class="chip-btn" data-grid="center">Centro</button>
+              <button class="chip-btn" data-grid="none">Limpo</button>
+              <button id="levelToggleBtn" class="chip-btn active">Nível</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Shutter Action Row -->
+        <div class="shutter-row">
+          <button id="openGalleryBtn" class="gallery-thumb-btn">
+            <span id="lastThumbBox" class="gallery-thumb-preview">🖼️</span>
+            <span>Galeria</span>
+          </button>
+
+          <button id="shutterBtn" class="shutter-btn" aria-label="Tirar Foto">
+            <div class="shutter-inner"></div>
+          </button>
+
+          <button id="scanAiBtn" class="scan-ai-btn">
+            <span>✦ Escanear</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: EDITOR & POLAROID EXIF ==================== -->
+    <section id="editorView" class="view">
+      <header class="topbar">
+        <button id="backToCamBtn" class="glass-pill">← Câmera</button>
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span>LAB</span>
+        </div>
+        <div class="top-controls">
+          <button id="importAnotherBtn" class="glass-pill">Importar</button>
+          <button id="savePhotoBtn" class="glass-pill primary">Salvar</button>
+        </div>
+      </header>
+
+      <div class="editor-stage">
+        <canvas id="editorCanvas"></canvas>
+      </div>
+
+      <div class="editor-dock">
+        <!-- Recent Session Captures -->
+        <div id="recentStrip" class="recent-strip" style="display:none;"></div>
+
+        <div class="editor-tabs">
+          <button class="ed-tab active" data-ed-tab="films">Filmes</button>
+          <button class="ed-tab" data-ed-tab="adjust">Ajustes</button>
+          <button class="ed-tab" data-ed-tab="frame">Moldura & Data</button>
+        </div>
+
+        <!-- TAB 1: FILM EMULATIONS -->
+        <div id="ed-panel-films" class="ed-panel active">
+          <div class="scroll-strip">
+            <button class="chip-btn active" data-film="original">Original</button>
+            <button class="chip-btn" data-film="portra400">Portra 400</button>
+            <button class="chip-btn" data-film="gold200">Gold 200</button>
+            <button class="chip-btn" data-film="superia400">Superia 400</button>
+            <button class="chip-btn" data-film="cinestill800t">CineStill 800T</button>
+            <button class="chip-btn" data-film="velvia">Velvia 50</button>
+            <button class="chip-btn" data-film="hp5">Ilford HP5 (P&B)</button>
+          </div>
+        </div>
+
+        <!-- TAB 2: ADJUSTMENTS -->
+        <div id="ed-panel-adjust" class="ed-panel">
+          <div class="adj-row">
+            <span class="adj-name">Exposição</span>
+            <input id="adjExposure" class="fl-slider" type="range" min="-50" max="50" value="0" />
+            <span id="valExposure" class="drawer-val">0</span>
+          </div>
+          <div class="adj-row">
+            <span class="adj-name">Contraste</span>
+            <input id="adjContrast" class="fl-slider" type="range" min="-50" max="50" value="0" />
+            <span id="valContrast" class="drawer-val">0</span>
+          </div>
+          <div class="adj-row">
+            <span class="adj-name">Saturação</span>
+            <input id="adjSaturation" class="fl-slider" type="range" min="-100" max="60" value="0" />
+            <span id="valSaturation" class="drawer-val">0</span>
+          </div>
+          <div class="adj-row">
+            <span class="adj-name">Temperatura</span>
+            <input id="adjWarmth" class="fl-slider" type="range" min="-40" max="40" value="0" />
+            <span id="valWarmth" class="drawer-val">0</span>
+          </div>
+          <div class="adj-row">
+            <span class="adj-name">Vinheta</span>
+            <input id="adjVignette" class="fl-slider" type="range" min="0" max="80" value="0" />
+            <span id="valVignette" class="drawer-val">0</span>
+          </div>
+          <div class="adj-row">
+            <span class="adj-name">Granulação</span>
+            <input id="adjGrain" class="fl-slider" type="range" min="0" max="50" value="0" />
+            <span id="valGrain" class="drawer-val">0</span>
+          </div>
+        </div>
+
+        <!-- TAB 3: FRAMES, POLAROID EXIF SPECS & 90s DATE STAMP -->
+        <div id="ed-panel-frame" class="ed-panel">
+          <div class="scroll-strip">
+            <button class="chip-btn" data-frame="none">Sem Moldura</button>
+            <button class="chip-btn" data-frame="gallery">Galeria Branca</button>
+            <button class="chip-btn active" data-frame="polaroid">Polaroid</button>
+            <button class="chip-btn" data-frame="film35">Filme 35mm</button>
+          </div>
+
+          <!-- Polaroid EXIF / Device Signature Config -->
+          <div class="specs-card">
+            <div class="switch-row">
+              <span class="switch-label">Assinatura Dispositivo & EXIF (Shot on...)</span>
+              <input id="toggleSpecs" class="toggle-checkbox" type="checkbox" checked />
+            </div>
+            <div id="specsInputsGrid" class="specs-grid full-top">
+              <label class="spec-field">
+                <span>Celular / Câmera (Shot on)</span>
+                <input id="specDevice" class="spec-input" type="text" placeholder="Ex: Samsung Galaxy A56 5G" />
+              </label>
+              <label class="spec-field">
+                <span>ISO</span>
+                <input id="specIso" class="spec-input" type="text" value="ISO64" />
+              </label>
+              <label class="spec-field">
+                <span>Obturador</span>
+                <input id="specShutter" class="spec-input" type="text" value="1/250s" />
+              </label>
+              <label class="spec-field">
+                <span>Lente</span>
+                <input id="specFocal" class="spec-input" type="text" value="24mm" />
+              </label>
+              <label class="spec-field">
+                <span>Abertura</span>
+                <input id="specAperture" class="spec-input" type="text" value="f1.8" />
+              </label>
+            </div>
+          </div>
+
+          <!-- 90s Retro Date Stamp -->
+          <div class="specs-card">
+            <div class="switch-row">
+              <span class="switch-label">Carimbo de Data Retrô (anos 90)</span>
+              <input id="toggleDateStamp" class="toggle-checkbox" type="checkbox" />
+              <input id="dateStampInput" class="spec-input" style="width:116px;font-family:'JetBrains Mono',monospace;color:#f59e0b;text-align:center;" type="text" />
+            </div>
+          </div>
+        </div>
+
+        <div class="editor-footer-actions">
+          <button id="compareOriginalBtn" class="glass-pill compare-pill" title="Segure para ver a foto original" aria-label="Segure para ver a foto original">👁 Original</button>
+          <button id="resetEditorBtn" class="glass-pill" style="min-height:42px;">Resetar</button>
+          <button id="evaluateAiBtn" class="glass-pill primary" style="min-height:42px;">✦ Avaliar Foto com IA</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== AI CRITIQUE MODAL ==================== -->
+    <div id="critiqueModal" class="modal-backdrop">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div>
+            <div style="font-size:11px;font-weight:700;color:var(--accent);letter-spacing:0.06em;">✦ ANÁLISE GEMINI VISION</div>
+            <h3 id="critiqueTitle" style="font-size:17px;margin-top:2px;">Avaliação Fotográfica</h3>
+          </div>
+          <span id="critiqueScore" class="score-pill">85/100</span>
+        </div>
+        <p id="critiqueSummary" style="font-size:13px;color:var(--text);line-height:1.45;"></p>
+        <div>
+          <div style="font-size:11px;font-weight:700;color:var(--ready);margin-bottom:4px;">PONTOS FORTES</div>
+          <ul id="critiqueStrengths" class="critique-list"></ul>
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:700;color:var(--accent);margin-bottom:4px;">COMO ELEVAR O NÍVEL</div>
+          <ul id="critiqueImprovements" class="critique-list"></ul>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:4px;">
+          <button id="closeCritiqueBtn" class="glass-pill" style="min-height:42px;">Fechar</button>
+          <button id="applyAiRecipeBtn" class="glass-pill primary" style="min-height:42px;">Aplicar Sugestão IA</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ========================================================================
+       FRAMELAB v2.0 — CORE APPLICATION ENGINE
+       ======================================================================== */
+    const state = {
+      stream: null,
+      videoTrack: null,
+      facingMode: 'environment',
+      torchOn: false,
+      ratioIndex: 0,
+      ratios: ['3:4', '1:1', '16:9', 'FULL'],
+      timerSeconds: 0,
+      coachEnabled: true,
+      coachBusy: false,
+      coachIntervalId: null,
+      coachAbortController: null,
+      zoom: 1.0,
+      ev: 0.0,
+      focusPercent: 0,
+      focusPeaking: false,
+      gridMode: 'thirds',
+      levelEnabled: true,
+      // Framed AI Target Box (normalized 0..1000)
+      userLockedBox: false,
+      hasTarget: false,
+      targetBox: { ymin: 220, xmin: 200, ymax: 760, xmax: 800 },
+      recommendedZoom: null,
+      alignmentScore: 0,
+      // Editor State
+      sourceImage: null,
+      recentCaptures: [],
+      isComparingOriginal: false,
+      film: 'original',
+      frame: 'polaroid',
+      showSpecs: true,
+      showDateStamp: false,
+      adj: { exposure: 0, contrast: 0, saturation: 0, warmth: 0, vignette: 0, grain: 0 },
+      specs: {
+        device: '',
+        iso: 'ISO64',
+        shutter: '1/250s',
+        focal: '24mm',
+        aperture: 'f1.8'
+      },
+      lastAiRecipe: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const t = $('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    // Mensagens amigáveis: o servidor manda { code } e o app decide o texto (nunca mostramos erro cru do provedor)
+    const AI_ERROR_MESSAGES = {
+      missing_key: 'A IA está indisponível no momento',
+      ai_auth: 'A IA está indisponível no momento',
+      forbidden_origin: 'A IA não está disponível neste endereço',
+      rate_limited: 'Muitas análises seguidas — aguarde alguns segundos',
+      ai_quota: 'A IA está sobrecarregada — tente de novo em instantes',
+      too_large: 'Imagem grande demais para analisar',
+      bad_request: 'Não foi possível analisar esta imagem',
+      ai_unavailable: 'A IA não respondeu — tente de novo',
+      bad_ai_response: 'A IA não respondeu direito — tente de novo',
+      internal: 'Algo deu errado na análise — tente de novo'
+    };
+
+    function friendlyAiError(status, data) {
+      console.warn('[FrameLab IA]', status, data);
+      const code = data && data.code;
+      if (code && AI_ERROR_MESSAGES[code]) return AI_ERROR_MESSAGES[code];
+      if (status === 404) return 'Serviço de IA não encontrado';
+      if (status === 429) return AI_ERROR_MESSAGES.rate_limited;
+      if (status >= 500) return AI_ERROR_MESSAGES.internal;
+      return 'Não foi possível analisar agora';
+    }
+
+    // Preenche uma lista com texto puro (nunca innerHTML: o texto vem da IA)
+    function fillList(ul, items) {
+      ul.textContent = '';
+      (Array.isArray(items) ? items : []).slice(0, 5).forEach((t) => {
+        const li = document.createElement('li');
+        li.textContent = String(t).slice(0, 220);
+        ul.appendChild(li);
+      });
+    }
+
+    function haptic(pattern = 10) {
+      if (navigator.vibrate) {
+        try { navigator.vibrate(pattern); } catch {}
+      }
+    }
+
+    /* ==================== 1. DEVICE & EXIF DETECTION ==================== */
+    function detectDefaultDevice() {
+      const saved = localStorage.getItem('fl_device_name');
+      if (saved) return saved;
+      const ua = navigator.userAgent || '';
+      if (/iPhone/.test(ua)) return 'Apple iPhone';
+      if (/iPad/.test(ua)) return 'Apple iPad Pro';
+      const androidMatch = ua.match(/Android[^;]+;\s*([^)]+)\)/);
+      if (androidMatch && androidMatch[1]) {
+        const clean = androidMatch[1].split(' Build')[0].trim();
+        if (clean && clean !== 'K') return clean;
+      }
+      return 'Smartphone Camera';
+    }
+
+    function initDefaultDatesAndSpecs() {
+      state.specs.device = detectDefaultDevice();
+      $('specDevice').value = state.specs.device;
+
+      const now = new Date();
+      const yy = String(now.getFullYear()).slice(-2);
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      $('dateStampInput').value = `'98 ${mm} ${dd}`;
+      $('dateStampInput').placeholder = `'${yy} ${mm} ${dd}`;
+    }
+
+    async function extractExifSpecs(file) {
+      const fallback = {
+        device: $('specDevice').value.trim() || detectDefaultDevice(),
+        iso: 'ISO100',
+        shutter: '1/125s',
+        focal: '24mm',
+        aperture: 'f1.8'
+      };
+      if (!window.exifr || !file) return fallback;
+      try {
+        const tags = await window.exifr.parse(file, [
+          'Make', 'Model', 'ISO', 'ExposureTime', 'FNumber', 'FocalLength', 'FocalLengthIn35mmFormat'
+        ]);
+        if (!tags) return fallback;
+        const make = (tags.Make || '').trim();
+        const model = (tags.Model || '').trim();
+        let device = fallback.device;
+        if (model) {
+          device = model.toLowerCase().startsWith(make.toLowerCase()) ? model : `${make} ${model}`.trim();
+        }
+        const iso = tags.ISO ? `ISO${tags.ISO}` : fallback.iso;
+        const shutter = tags.ExposureTime
+          ? (tags.ExposureTime < 1 ? `1/${Math.round(1 / tags.ExposureTime)}s` : `${tags.ExposureTime.toFixed(1)}s`)
+          : fallback.shutter;
+        const focalNum = tags.FocalLengthIn35mmFormat || tags.FocalLength;
+        const focal = focalNum ? `${Math.round(focalNum)}mm` : fallback.focal;
+        const aperture = tags.FNumber ? `f${Number(tags.FNumber).toFixed(1).replace(/\.0$/, '')}` : fallback.aperture;
+        return { device, iso, shutter, focal, aperture };
+      } catch {
+        return fallback;
+      }
+    }
+
+    function readLiveCameraSpecs() {
+      const device = $('specDevice').value.trim() || detectDefaultDevice();
+      let iso = 'ISO80';
+      let shutter = '1/250s';
+      let focal = `${Math.round(24 * state.zoom)}mm`;
+      let aperture = 'f1.8';
+
+      if (state.videoTrack && state.videoTrack.getSettings) {
+        const s = state.videoTrack.getSettings();
+        if (s.iso && Number.isFinite(s.iso)) iso = `ISO${Math.round(s.iso)}`;
+        if (s.exposureTime && Number.isFinite(s.exposureTime) && s.exposureTime > 0) {
+          const sec = s.exposureTime > 1 ? s.exposureTime / 1e6 : s.exposureTime;
+          shutter = sec < 1 ? `1/${Math.max(1, Math.round(1 / sec))}s` : `${sec.toFixed(1)}s`;
+        }
+        if (s.focalLength && Number.isFinite(s.focalLength)) {
+          focal = `${Math.round(s.focalLength * state.zoom)}mm`;
+        }
+      }
+      return { device, iso, shutter, focal, aperture };
+    }
+
+    function syncSpecsInputsToUI() {
+      $('specDevice').value = state.specs.device;
+      $('specIso').value = state.specs.iso;
+      $('specShutter').value = state.specs.shutter;
+      $('specFocal').value = state.specs.focal;
+      $('specAperture').value = state.specs.aperture;
+    }
+
+    /* ==================== 2. CAMERA & SAFE FOCUS CONTROLLER ==================== */
+    async function startCamera() {
+      if (state.stream) {
+        state.stream.getTracks().forEach((t) => t.stop());
+      }
+      try {
+        const constraints = {
+          audio: false,
+          video: {
+            facingMode: { ideal: state.facingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1440 }
+          }
+        };
+        state.stream = await navigator.mediaDevices.getUserMedia(constraints);
+        const video = $('cameraVideo');
+        video.srcObject = state.stream;
+        state.videoTrack = state.stream.getVideoTracks()[0] || null;
+        applyCameraTransforms();
+        resetCoachTarget();
+        startCoachLoop();
+      } catch (err) {
+        showToast('Permita o acesso à câmera ou importe da Galeria');
+      }
+    }
+
+    function updateTelemetry() {
+      const ratio = state.ratios[state.ratioIndex];
+      const evStr = state.ev >= 0 ? `+${state.ev.toFixed(1)}` : state.ev.toFixed(1);
+      $('telemetryBadge').textContent = `${ratio} • ${state.zoom.toFixed(1)}x • EV ${evStr}`;
+    }
+
+    function applyCameraTransforms() {
+      const video = $('cameraVideo');
+      const brightness = 1 + state.ev * 0.16;
+      const mirror = state.facingMode === 'user' ? 'scaleX(-1) ' : '';
+      video.style.filter = `brightness(${brightness.toFixed(2)})`;
+      video.style.transform = `${mirror}scale(${state.zoom.toFixed(2)})`;
+
+      // Hardware zoom if supported
+      if (state.videoTrack && state.videoTrack.getCapabilities) {
+        const caps = state.videoTrack.getCapabilities();
+        if (caps.zoom && Number.isFinite(caps.zoom.min) && Number.isFinite(caps.zoom.max)) {
+          const hwZoom = Math.max(caps.zoom.min, Math.min(caps.zoom.max, state.zoom));
+          state.videoTrack.applyConstraints({ advanced: [{ zoom: hwZoom }] }).catch(() => {});
+        }
+      }
+
+      document.querySelectorAll('.lens-btn').forEach((btn) => {
+        const z = parseFloat(btn.dataset.zoom);
+        btn.classList.toggle('active', Math.abs(z - state.zoom) < 0.06);
+      });
+      $('zoomSlider').value = state.zoom;
+      $('zoomVal').textContent = `${state.zoom.toFixed(1)}x`;
+      updateTelemetry();
+    }
+
+    function formatFocusLabel(percent) {
+      const p = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+      if (p === 0) return 'AUTO';
+      if (p <= 15) return 'MACRO';
+      if (p >= 95) return '∞';
+      const meters = (0.2 + (p / 100) * 4.8).toFixed(1);
+      return `${meters}m`;
+    }
+
+    async function setFocusPercent(percent) {
+      const p = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+      state.focusPercent = p;
+      $('focusVal').textContent = formatFocusLabel(p);
+
+      if (!state.videoTrack || !state.videoTrack.getCapabilities) return;
+      const caps = state.videoTrack.getCapabilities();
+      const supportsManual = Array.isArray(caps.focusMode) && caps.focusMode.includes('manual');
+
+      if (p === 0) {
+        await state.videoTrack.applyConstraints({
+          advanced: [{ focusMode: 'continuous' }]
+        }).catch(() => {});
+        return;
+      }
+
+      const fd = caps.focusDistance;
+      if (supportsManual && fd && Number.isFinite(fd.min) && Number.isFinite(fd.max) && fd.max > fd.min) {
+        const safeMin = Math.max(0, fd.min);
+        const safeMax = Math.min(10, fd.max);
+        const mapped = safeMin + (p / 100) * (safeMax - safeMin);
+        await state.videoTrack.applyConstraints({
+          advanced: [{ focusMode: 'manual', focusDistance: Number(mapped.toFixed(3)) }]
+        }).catch(() => {});
+      }
+    }
+
+    async function triggerTapToFocus(clientX, clientY) {
+      const vf = $('viewfinder');
+      const rect = vf.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+
+      const ring = $('focusRing');
+      ring.style.left = `${nx * 100}%`;
+      ring.style.top = `${ny * 100}%`;
+      ring.classList.remove('active');
+      void ring.offsetWidth;
+      ring.classList.add('active');
+      clearTimeout(ring._hideTimer);
+      ring._hideTimer = setTimeout(() => ring.classList.remove('active'), 1400);
+
+      haptic(12);
+
+      if (state.videoTrack) {
+        await state.videoTrack.applyConstraints({
+          advanced: [{ pointsOfInterest: [{ x: nx, y: ny }], focusMode: 'single-shot' }]
+        }).catch(() => {});
+      }
+    }
+
+    /* Focus Peaking Real-Time Edge Overlay */
+    function runFocusPeakingLoop() {
+      const canvas = $('peakingCanvas');
+      const video = $('cameraVideo');
+      if (!state.focusPeaking || video.readyState < 2 || !$('cameraView').classList.contains('active')) {
+        canvas.classList.remove('active');
+        requestAnimationFrame(runFocusPeakingLoop);
+        return;
+      }
+      canvas.classList.add('active');
+      const w = 180;
+      const h = 240;
+      if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(video, 0, 0, w, h);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      const out = ctx.createImageData(w, h);
+      const o = out.data;
+
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const i = (y * w + x) * 4;
+          const lum = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+          const lumR = d[i + 4] * 0.3 + d[i + 5] * 0.59 + d[i + 6] * 0.11;
+          const lumD = d[i + w * 4] * 0.3 + d[i + w * 4 + 1] * 0.59 + d[i + w * 4 + 2] * 0.11;
+          const edge = Math.abs(lum - lumR) + Math.abs(lum - lumD);
+          if (edge > 46) {
+            o[i] = 245;
+            o[i + 1] = 158;
+            o[i + 2] = 11;
+            o[i + 3] = 210;
+          }
+        }
+      }
+      ctx.putImageData(out, 0, 0);
+      requestAnimationFrame(runFocusPeakingLoop);
+    }
+
+    /* ==================== 3. COMPOSITION GRIDS & HORIZON LEVEL ==================== */
+    function renderGridOverlay() {
+      const svg = $('gridSvg');
+      const mode = state.gridMode;
+      if (mode === 'none') {
+        svg.innerHTML = '';
+        return;
+      }
+      const stroke = 'rgba(255,255,255,0.28)';
+      const dot = '#f59e0b';
+      if (mode === 'thirds') {
+        svg.innerHTML = `
+          <line x1="100" y1="0" x2="100" y2="400" stroke="${stroke}" stroke-width="1"/>
+          <line x1="200" y1="0" x2="200" y2="400" stroke="${stroke}" stroke-width="1"/>
+          <line x1="0" y1="133.3" x2="300" y2="133.3" stroke="${stroke}" stroke-width="1"/>
+          <line x1="0" y1="266.6" x2="300" y2="266.6" stroke="${stroke}" stroke-width="1"/>
+          <circle cx="100" cy="133.3" r="3" fill="${dot}"/>
+          <circle cx="200" cy="133.3" r="3" fill="${dot}"/>
+          <circle cx="100" cy="266.6" r="3" fill="${dot}"/>
+          <circle cx="200" cy="266.6" r="3" fill="${dot}"/>
+        `;
+      } else if (mode === 'golden') {
+        svg.innerHTML = `
+          <line x1="114.6" y1="0" x2="114.6" y2="400" stroke="${stroke}" stroke-width="1"/>
+          <line x1="185.4" y1="0" x2="185.4" y2="400" stroke="${stroke}" stroke-width="1"/>
+          <line x1="0" y1="152.8" x2="300" y2="152.8" stroke="${stroke}" stroke-width="1"/>
+          <line x1="0" y1="247.2" x2="300" y2="247.2" stroke="${stroke}" stroke-width="1"/>
+        `;
+      } else if (mode === 'diagonals') {
+        svg.innerHTML = `
+          <line x1="0" y1="0" x2="300" y2="400" stroke="${stroke}" stroke-width="1"/>
+          <line x1="300" y1="0" x2="0" y2="400" stroke="${stroke}" stroke-width="1"/>
+        `;
+      } else if (mode === 'center') {
+        svg.innerHTML = `
+          <line x1="150" y1="180" x2="150" y2="220" stroke="${dot}" stroke-width="1.5"/>
+          <line x1="130" y1="200" x2="170" y2="200" stroke="${dot}" stroke-width="1.5"/>
+          <circle cx="150" cy="200" r="36" fill="none" stroke="${stroke}" stroke-width="1"/>
+        `;
+      }
+    }
+
+    function initHorizonSensor() {
+      const ind = $('horizonIndicator');
+      const bar = $('horizonBar');
+      ind.classList.toggle('visible', state.levelEnabled);
+      window.addEventListener('deviceorientation', (e) => {
+        if (!state.levelEnabled || e.gamma === null) return;
+        const tilt = Math.max(-35, Math.min(35, e.gamma));
+        bar.style.transform = `rotate(${-tilt}deg)`;
+        bar.classList.toggle('level', Math.abs(tilt) <= 1.8);
+      });
+    }
+
+    /* ==================== 4. FRAMED-STYLE AI DIRECTOR & DRAGGABLE TARGET BOX ==================== */
+    function renderTargetReticle(animate = false) {
+      const ret = $('framedReticle');
+      const b = state.targetBox;
+      if (animate) {
+        ret.classList.add('animate');
+        clearTimeout(ret._animTimer);
+        ret._animTimer = setTimeout(() => ret.classList.remove('animate'), 420);
+      }
+      ret.classList.add('visible');
+      ret.style.top = `${b.ymin / 10}%`;
+      ret.style.left = `${b.xmin / 10}%`;
+      ret.style.width = `${(b.xmax - b.xmin) / 10}%`;
+      ret.style.height = `${(b.ymax - b.ymin) / 10}%`;
+      $('reticleTag').textContent = state.userLockedBox ? 'YOUR FRAME' : 'AUTO FRAME';
+    }
+
+    function initDraggableReticle() {
+      const ret = $('framedReticle');
+      const handle = $('reticleHandle');
+      const vf = $('viewfinder');
+      let mode = null; // 'move' | 'resize'
+      let startX = 0, startY = 0;
+      let startBox = null;
+
+      const onPointerDown = (e, action) => {
+        e.stopPropagation();
+        mode = action;
+        startX = e.clientX;
+        startY = e.clientY;
+        startBox = { ...state.targetBox };
+        ret.classList.add('dragging');
+        $('framedHintFooter').classList.add('visible');
+        ret.setPointerCapture(e.pointerId);
+      };
+
+      ret.addEventListener('pointerdown', (e) => {
+        if (e.target === handle) return;
+        onPointerDown(e, 'move');
+      });
+
+      handle.addEventListener('pointerdown', (e) => {
+        onPointerDown(e, 'resize');
+      });
+
+      ret.addEventListener('pointermove', (e) => {
+        if (!mode) return;
+        const rect = vf.getBoundingClientRect();
+        const dx = ((e.clientX - startX) / rect.width) * 1000;
+        const dy = ((e.clientY - startY) / rect.height) * 1000;
+
+        if (mode === 'move') {
+          const w = startBox.xmax - startBox.xmin;
+          const h = startBox.ymax - startBox.ymin;
+          const nx = Math.max(20, Math.min(980 - w, startBox.xmin + dx));
+          const ny = Math.max(40, Math.min(960 - h, startBox.ymin + dy));
+          state.targetBox = {
+            xmin: Math.round(nx),
+            ymin: Math.round(ny),
+            xmax: Math.round(nx + w),
+            ymax: Math.round(ny + h)
+          };
+        } else if (mode === 'resize') {
+          const xmax = Math.max(startBox.xmin + 180, Math.min(980, startBox.xmax + dx));
+          const ymax = Math.max(startBox.ymin + 180, Math.min(960, startBox.ymax + dy));
+          state.targetBox = {
+            ...startBox,
+            xmax: Math.round(xmax),
+            ymax: Math.round(ymax)
+          };
+        }
+        state.userLockedBox = true;
+        renderTargetReticle();
+      });
+
+      const endDrag = () => {
+        if (!mode) return;
+        mode = null;
+        ret.classList.remove('dragging');
+        setTimeout(() => $('framedHintFooter').classList.remove('visible'), 1200);
+        haptic(15);
+        state.hasTarget = true;
+        runFramedCoachScan(true);
+      };
+
+      ret.addEventListener('pointerup', endDrag);
+      ret.addEventListener('pointercancel', endDrag);
+    }
+
+    /* ==================== FRAMED-STYLE: ALVO TRAVADO NO CENÁRIO ====================
+       1) A IA marca o enquadramento ideal UMA vez (ao tocar em Escanear / ao abrir).
+       2) O quadro amarelo "gruda" no cenário: rastreamos o movimento da câmera
+          comparando quadros do visor (sem rede, ~10x por segundo).
+       3) Uma mira fixa no centro mostra para onde mover o celular. Quando a mira
+          encosta no alvo, fica verde e o obturador acende. */
+    const TRACK_W = 80;   // largura da miniatura usada no rastreio
+    const TRACK_R = 9;    // busca de movimento máx. por ciclo (px da miniatura)
+    const track = {
+      canvas: null, ctx: null,
+      ref: null, refTotX: 0, refTotY: 0, refAge: 0, nullTicks: 0,
+      totX: 0, totY: 0,          // deslocamento total do cenário (unid. 0..1000)
+      zEff: null,
+      caps: null, capsTrack: null,
+      aligned: false, holdUntil: 0, autoScanDone: false,
+      lastMsg: '', lastScore: '', timer: null
+    };
+
+    function currentCssZoom(video) {
+      try {
+        const m = new DOMMatrixReadOnly(getComputedStyle(video).transform);
+        return Math.abs(m.a) || state.zoom;
+      } catch { return state.zoom; }
+    }
+
+    function getZoomCaps() {
+      const t = state.videoTrack;
+      if (!t || !t.getCapabilities) return null;
+      if (track.capsTrack !== t) {
+        track.capsTrack = t;
+        try { track.caps = t.getCapabilities().zoom || null; } catch { track.caps = null; }
+      }
+      return track.caps;
+    }
+
+    // Zoom que o app aplica por fora do CSS (zoom de hardware, quando existe)
+    function hwZoomFactor() {
+      const caps = getZoomCaps();
+      if (!caps || !Number.isFinite(caps.min) || !Number.isFinite(caps.max)) return 1;
+      try {
+        const s = state.videoTrack.getSettings && state.videoTrack.getSettings();
+        if (s && typeof s.zoom === 'number' && s.zoom > 0) return s.zoom;
+      } catch {}
+      return Math.max(caps.min, Math.min(caps.max, state.zoom));
+    }
+
+    // Zoom efetivo (CSS × hardware) para um valor de zoom do slider
+    function effectiveZoomFor(z) {
+      const caps = getZoomCaps();
+      const hw = caps && Number.isFinite(caps.min) && Number.isFinite(caps.max)
+        ? Math.max(caps.min, Math.min(caps.max, z)) : 1;
+      return z * hw;
+    }
+
+    // Qual valor do slider produz o zoom efetivo desejado?
+    function zoomForEffective(target) {
+      let lo = 0.8, hi = 4.0;
+      for (let i = 0; i < 24; i++) {
+        const mid = (lo + hi) / 2;
+        if (effectiveZoomFor(mid) < target) lo = mid; else hi = mid;
+      }
+      return Math.max(0.8, Math.min(4.0, (lo + hi) / 2));
+    }
+
+    // Região do vídeo que está realmente visível no visor (object-fit: cover + zoom)
+    function viewfinderSource() {
+      const video = $('cameraVideo');
+      const vf = $('viewfinder');
+      if (!video || !video.videoWidth || video.readyState < 2) return null;
+      const W = vf.clientWidth, H = vf.clientHeight;
+      if (!W || !H) return null;
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const z = currentCssZoom(video);
+      const s = Math.max(W / vw, H / vh);
+      const sw = W / s / z, sh = H / s / z;
+      return { video, W, H, z, sx: (vw - sw) / 2, sy: (vh - sh) / 2, sw, sh };
+    }
+
+    function drawViewfinder(ctx, src, outW, outH) {
+      ctx.save();
+      if (state.facingMode === 'user') { ctx.translate(outW, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(src.video, src.sx, src.sy, src.sw, src.sh, 0, 0, outW, outH);
+      ctx.restore();
+    }
+
+    // Quadro enviado à IA = exatamente o que o usuário vê (as coordenadas batem com a tela)
+    function captureLowResFrame() {
+      const src = viewfinderSource();
+      if (!src) return null;
+      const scale = 512 / Math.max(src.W, src.H);
+      const c = document.createElement('canvas');
+      c.width = Math.round(src.W * scale);
+      c.height = Math.round(src.H * scale);
+      drawViewfinder(c.getContext('2d'), src, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.72);
+    }
+
+    function sampleGray() {
+      const src = viewfinderSource();
+      if (!src) return null;
+      const w = TRACK_W;
+      const h = Math.max(24, Math.round(w * src.H / src.W));
+      if (!track.canvas) {
+        track.canvas = document.createElement('canvas');
+        track.ctx = track.canvas.getContext('2d', { willReadFrequently: true });
+      }
+      if (track.canvas.width !== w || track.canvas.height !== h) {
+        track.canvas.width = w;
+        track.canvas.height = h;
+      }
+      drawViewfinder(track.ctx, src, w, h);
+      const px = track.ctx.getImageData(0, 0, w, h).data;
+      const d = new Uint8Array(w * h);
+      for (let i = 0, j = 0; i < d.length; i++, j += 4) {
+        d[i] = (px[j] * 77 + px[j + 1] * 150 + px[j + 2] * 29) >> 8;
+      }
+      return { d, w, h, z: src.z };
+    }
+
+    // Quanto o cenário andou entre dois quadros (busca por blocos, em px da miniatura)
+    function estimateShift(a, b) {
+      const w = a.w, h = a.h, R = TRACK_R;
+      const A = a.d, B = b.d;
+      const x0 = R + 2, x1 = w - R - 2, y0 = R + 2, y1 = h - R - 2;
+
+      let tex = 0, n = 0;
+      for (let y = y0; y < y1; y += 3) {
+        for (let x = x0; x < x1; x += 3) {
+          tex += Math.abs(A[y * w + x] - A[y * w + x + 1]);
+          n++;
+        }
+      }
+      if (!n || tex / n < 1.2) return null; // cena sem textura: não dá para rastrear
+
+      let best = Infinity, bx = 0, by = 0, sad0 = 0, cnt = 0;
+      for (let dy = -R; dy <= R; dy++) {
+        for (let dx = -R; dx <= R; dx++) {
+          let s = 0; cnt = 0;
+          for (let y = y0; y < y1; y += 2) {
+            const ra = y * w, rb = (y + dy) * w + dx;
+            for (let x = x0; x < x1; x += 2) {
+              s += Math.abs(A[ra + x] - B[rb + x]);
+              cnt++;
+            }
+          }
+          if (dx === 0 && dy === 0) sad0 = s;
+          if (s < best) { best = s; bx = dx; by = dy; }
+        }
+      }
+      if (best / cnt > 32) return null;           // correspondência ruim (borrão/luz)
+      if (best > sad0 * 0.92) return { dx: 0, dy: 0 }; // sem ganho real: considera parado
+      return { dx: bx, dy: by };
+    }
+
+    function scaleTarget(k) {
+      const b = state.targetBox;
+      const f = (v) => 500 + (v - 500) * k;
+      state.targetBox = { xmin: f(b.xmin), xmax: f(b.xmax), ymin: f(b.ymin), ymax: f(b.ymax) };
+    }
+
+    function trackStep(frame) {
+      const zEff = frame.z * hwZoomFactor();
+      const dragging = $('framedReticle').classList.contains('dragging');
+      let moved = false;
+
+      const zoomChanged = track.zEff && Math.abs(zEff / track.zEff - 1) > 0.004;
+      const geomChanged = track.ref && (track.ref.w !== frame.w || track.ref.h !== frame.h);
+
+      if (zoomChanged) {
+        if (state.hasTarget && !dragging) { scaleTarget(zEff / track.zEff); moved = true; }
+        track.ref = frame; track.refTotX = track.totX; track.refTotY = track.totY; track.refAge = 0;
+      } else if (!track.ref || geomChanged) {
+        track.ref = frame; track.refTotX = track.totX; track.refTotY = track.totY; track.refAge = 0;
+      } else {
+        const est = estimateShift(track.ref, frame);
+        if (est) {
+          track.nullTicks = 0;
+          const newX = track.refTotX + est.dx / frame.w * 1000;
+          const newY = track.refTotY + est.dy / frame.h * 1000;
+          const ddx = newX - track.totX, ddy = newY - track.totY;
+          if ((ddx || ddy) && state.hasTarget && !dragging) {
+            const b = state.targetBox;
+            state.targetBox = { xmin: b.xmin + ddx, xmax: b.xmax + ddx, ymin: b.ymin + ddy, ymax: b.ymax + ddy };
+            moved = true;
+          }
+          track.totX = newX; track.totY = newY;
+          track.refAge++;
+          // só troca a referência quando o movimento é grande o bastante (evita perder movimentos lentos)
+          if (Math.abs(est.dx) >= 3 || Math.abs(est.dy) >= 3 || track.refAge > 30) {
+            track.ref = frame; track.refTotX = track.totX; track.refTotY = track.totY; track.refAge = 0;
+          }
+        } else if (++track.nullTicks > 12) {
+          track.ref = frame; track.refTotX = track.totX; track.refTotY = track.totY;
+          track.refAge = 0; track.nullTicks = 0;
+        }
+      }
+      track.zEff = zEff;
+      return moved;
+    }
+
+    function setHud(msg, score) {
+      if (msg !== track.lastMsg) { $('framedMsg').textContent = msg; track.lastMsg = msg; }
+      if (score !== track.lastScore) { $('framedScore').textContent = score; track.lastScore = score; }
+    }
+
+    // Guia local (instantâneo): compara o alvo travado com a mira do centro
+    function updateGuide() {
+      const aim = $('framedAim');
+      const arrow = $('framedAimArrow');
+      const b = state.targetBox;
+      const cx = (b.xmin + b.xmax) / 2, cy = (b.ymin + b.ymax) / 2;
+      const ox = cx - 500, oy = cy - 500;
+      const d = Math.hypot(ox / 500, oy / 500);
+      const bw = Math.max(40, b.xmax - b.xmin), bh = Math.max(40, b.ymax - b.ymin);
+      const need = Math.min(1000 / bw, 1000 / bh); // quanto falta de zoom para o alvo encher o visor
+
+      aim.classList.add('visible');
+      const lost = d > 2.2;
+
+      const atMax = state.zoom >= 3.95, atMin = state.zoom <= 0.85;
+      const sizeOK = (need >= 0.8 && need <= 1.3) || (atMax && need > 1.3) || (atMin && need < 0.8);
+      const sizeLoose = (need >= 0.7 && need <= 1.5) || (atMax && need > 1.3) || (atMin && need < 0.8);
+      const aligned = !lost && (track.aligned ? (d < 0.2 && sizeLoose) : (d < 0.12 && sizeOK));
+
+      // zoom sugerido (chip)
+      const recEff = effectiveZoomFor(state.zoom) * need * 0.96;
+      const rec = zoomForEffective(recEff);
+      if (!aligned && !lost && Math.abs(rec - state.zoom) >= 0.25 && d < 0.5) {
+        state.recommendedZoom = rec;
+        const label = `${rec.toFixed(1)}x`;
+        if ($('applyZoomChip').textContent !== label) $('applyZoomChip').textContent = label;
+        $('applyZoomChip').style.display = 'inline-block';
+      } else {
+        $('applyZoomChip').style.display = 'none';
+      }
+
+      if (aligned && !track.aligned) haptic([14, 30, 14]);
+      track.aligned = aligned;
+
+      $('framedHud').classList.toggle('aligned', aligned);
+      $('framedReticle').classList.toggle('aligned', aligned);
+      $('shutterBtn').classList.toggle('aligned', aligned);
+      aim.classList.toggle('aligned', aligned);
+      arrow.style.display = (aligned || lost || d < 0.12) ? 'none' : 'block';
+      if (!aligned && !lost) {
+        arrow.style.setProperty('--a', `${Math.atan2(oy, ox) * 180 / Math.PI + 90}deg`);
+      }
+
+      let score = 100 * (1 - Math.min(1, d / 0.7));
+      if (need > 1.3) score -= Math.min(25, (need - 1.3) * 25);
+      else if (need < 0.8) score -= Math.min(25, (0.8 - need) * 60);
+      score = Math.max(0, Math.round(score));
+      state.alignmentScore = score;
+
+      if (state.coachBusy || Date.now() < track.holdUntil) return;
+
+      let msg;
+      if (lost) {
+        msg = 'Alvo fora do visor — toque em Escanear';
+        setHud(msg, '!');
+        return;
+      }
+      if (aligned) {
+        msg = 'Enquadramento perfeito — pode disparar!';
+      } else if (d >= 0.12) {
+        if (Math.abs(ox) >= Math.abs(oy)) msg = ox > 0 ? 'Vire o celular para a direita →' : '← Vire o celular para a esquerda';
+        else msg = oy > 0 ? 'Incline o celular para baixo ↓' : 'Incline o celular para cima ↑';
+      } else {
+        msg = need > 1.3 ? `Aproxime — zoom ${rec.toFixed(1)}x` : 'Afaste um pouco';
+      }
+      setHud(msg, aligned ? '✓ PRONTO' : `${score}%`);
+    }
+
+    function coachTick() {
+      if (document.hidden) return;
+      const aim = $('framedAim');
+      if (!state.coachEnabled || !$('cameraView').classList.contains('active')) {
+        aim.classList.remove('visible');
+        return;
+      }
+      const frame = sampleGray();
+      if (!frame) return;
+
+      const moved = trackStep(frame);
+
+      if (!state.hasTarget) {
+        aim.classList.remove('visible');
+        // primeira análise automática (só uma vez por câmera)
+        if (!track.autoScanDone && !state.coachBusy) {
+          track.autoScanDone = true;
+          setTimeout(() => runFramedCoachScan(true), 600);
+        }
+        return;
+      }
+      if (moved) renderTargetReticle();
+      updateGuide();
+    }
+
+    function startCoachLoop() {
+      clearInterval(state.coachIntervalId);
+      state.coachIntervalId = setInterval(coachTick, 100);
+    }
+
+    function resetCoachTarget() {
+      state.hasTarget = false;
+      state.userLockedBox = false;
+      track.ref = null; track.zEff = null; track.aligned = false; track.autoScanDone = false;
+      $('framedReticle').classList.remove('visible', 'aligned');
+      $('framedAim').classList.remove('visible', 'aligned');
+      $('shutterBtn').classList.remove('aligned');
+      $('applyZoomChip').style.display = 'none';
+    }
+
+    // Deixa o quadro da IA com o mesmo formato do visor (em coords 0..1000 vira um quadrado)
+    function fitTargetBox(raw) {
+      const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+      let xmin = Math.max(0, Math.min(1000, num(raw.xmin, 200)));
+      let xmax = Math.max(0, Math.min(1000, num(raw.xmax, 800)));
+      let ymin = Math.max(0, Math.min(1000, num(raw.ymin, 220)));
+      let ymax = Math.max(0, Math.min(1000, num(raw.ymax, 760)));
+      if (xmax < xmin) [xmin, xmax] = [xmax, xmin];
+      if (ymax < ymin) [ymin, ymax] = [ymax, ymin];
+      const s = Math.max(260, xmax - xmin, ymax - ymin);
+      let cx = (xmin + xmax) / 2, cy = (ymin + ymax) / 2;
+      cx = Math.max(s / 2, Math.min(1000 - s / 2, cx));
+      cy = Math.max(s / 2, Math.min(1000 - s / 2, cy));
+      return { xmin: cx - s / 2, xmax: cx + s / 2, ymin: cy - s / 2, ymax: cy + s / 2 };
+    }
+
+    async function runFramedCoachScan(manualTrigger = false) {
+      if (!$('cameraView').classList.contains('active')) return;
+      if (state.coachBusy && !manualTrigger) return;
+
+      if (manualTrigger && state.coachAbortController) {
+        try { state.coachAbortController.abort(); } catch {}
+      }
+
+      const frameData = captureLowResFrame();
+      if (!frameData) {
+        if (manualTrigger) {
+          $('framedMsg').textContent = 'Aguarde a câmera iniciar para escanear';
+          showToast('Câmera ainda inicializando');
+        }
+        return;
+      }
+
+      // quanto o cenário andou enquanto a IA pensa (para corrigir a posição do alvo)
+      const cum0 = { x: track.totX, y: track.totY };
+
+      const controller = new AbortController();
+      state.coachAbortController = controller;
+      const timeoutId = setTimeout(() => controller.abort(), 13000);
+
+      state.coachBusy = true;
+      if (manualTrigger) {
+        $('scanAiBtn').classList.add('loading');
+        $('scanAiBtn').querySelector('span').textContent = '⏳ Analisando...';
+        $('framedMsg').textContent = 'Analisando composição da cena...';
+        track.lastMsg = '';
+      }
+
+      try {
+        const sendBox = state.userLockedBox && state.hasTarget ? {
+          ymin: Math.round(state.targetBox.ymin), xmin: Math.round(state.targetBox.xmin),
+          ymax: Math.round(state.targetBox.ymax), xmax: Math.round(state.targetBox.xmax)
+        } : null;
+
+        const resp = await fetch('/api/analyze', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'coach',
+            image: frameData,
+            userBox: sendBox,
+            aspectRatio: state.ratios[state.ratioIndex],
+            currentZoom: state.zoom
+          })
+        });
+
+        const rawText = await resp.text();
+        let data = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          data = { error: `Resposta inválida do servidor (${resp.status})` };
+        }
+
+        if (!resp.ok) {
+          track.holdUntil = Date.now() + 4500;
+          const errMsg = friendlyAiError(resp.status, data);
+          $('framedSubject').textContent = '• AVISO IA';
+          $('framedMsg').textContent = `${errMsg} — toque em Escanear`;
+          $('framedScore').textContent = '!';
+          if (manualTrigger) showToast(errMsg);
+          track.lastMsg = '';
+          return;
+        }
+
+        if (!state.userLockedBox && data.targetBox) {
+          const fitted = fitTargetBox(data.targetBox);
+          const dx = track.totX - cum0.x, dy = track.totY - cum0.y;
+          state.targetBox = {
+            xmin: fitted.xmin + dx, xmax: fitted.xmax + dx,
+            ymin: fitted.ymin + dy, ymax: fitted.ymax + dy
+          };
+        }
+        state.hasTarget = true;
+        track.aligned = false;
+        track.holdUntil = 0;
+        $('framedSubject').textContent = `• ${(data.subject || 'ASSUNTO').toUpperCase()}`;
+        renderTargetReticle(true);
+        updateGuide();
+      } catch (err) {
+        const isAbort = err && err.name === 'AbortError';
+        if (manualTrigger) {
+          const msg = isAbort ? 'Tempo limite da IA excedido — tente novamente' : 'Sem conexão com o servidor de IA';
+          $('framedMsg').textContent = msg;
+          track.holdUntil = Date.now() + 4500;
+          track.lastMsg = '';
+          showToast(msg);
+        }
+      } finally {
+        clearTimeout(timeoutId);
+        if (state.coachAbortController === controller) {
+          state.coachAbortController = null;
+          state.coachBusy = false;
+          $('scanAiBtn').classList.remove('loading');
+          $('scanAiBtn').querySelector('span').textContent = '✦ Escanear';
+        }
+      }
+    }
+
+    /* ==================== 5. CAPTURE & GALLERY IMPORT ==================== */
+    function triggerShutterWithTimer() {
+      if (state.timerSeconds === 0) {
+        capturePhotoFromCamera();
+        return;
+      }
+      let rem = state.timerSeconds;
+      const ov = $('countdownOverlay');
+      ov.textContent = rem;
+      ov.classList.add('active');
+      const iv = setInterval(() => {
+        rem -= 1;
+        if (rem <= 0) {
+          clearInterval(iv);
+          ov.classList.remove('active');
+          capturePhotoFromCamera();
+        } else {
+          ov.textContent = rem;
+          haptic(10);
+        }
+      }, 1000);
+    }
+
+    function capturePhotoFromCamera() {
+      const video = $('cameraVideo');
+      if (video.readyState < 2) {
+        showToast('Aguarde a câmera iniciar');
+        return;
+      }
+
+      const flash = $('shutterFlash');
+      flash.classList.remove('fire');
+      void flash.offsetWidth;
+      flash.classList.add('fire');
+      haptic([20, 40]);
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const ratio = state.ratios[state.ratioIndex];
+
+      // Crop according to selected aspect ratio & digital zoom
+      let cropW = vw / state.zoom;
+      let cropH = vh / state.zoom;
+      const targetAspect = ratio === '1:1' ? 1 : ratio === '16:9' ? (9 / 16) : (3 / 4);
+
+      if (ratio !== 'FULL') {
+        const currentAspect = cropW / cropH;
+        if (currentAspect > targetAspect) {
+          cropW = cropH * targetAspect;
+        } else {
+          cropH = cropW / targetAspect;
+        }
+      }
+
+      const sx = (vw - cropW) / 2;
+      const sy = (vh - cropH) / 2;
+
+      const out = document.createElement('canvas');
+      out.width = Math.round(cropW);
+      out.height = Math.round(cropH);
+      const ctx = out.getContext('2d');
+
+      if (state.facingMode === 'user') {
+        ctx.translate(out.width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.filter = `brightness(${(1 + state.ev * 0.16).toFixed(2)})`;
+      ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, out.width, out.height);
+
+      const liveSpecs = readLiveCameraSpecs();
+      const dataUrl = out.toDataURL('image/jpeg', 0.95);
+      openImageInEditor(dataUrl, liveSpecs);
+    }
+
+    function openImageInEditor(dataUrl, extractedSpecs) {
+      const img = new Image();
+      img.onload = () => {
+        state.sourceImage = img;
+        state.specs = { ...extractedSpecs };
+        syncSpecsInputsToUI();
+
+        state.recentCaptures.unshift({ dataUrl, specs: { ...extractedSpecs } });
+        if (state.recentCaptures.length > 8) state.recentCaptures.pop();
+        updateRecentStrip();
+
+        $('lastThumbBox').innerHTML = `<img src="${dataUrl}" style="width:100%;height:100%;object-fit:cover;" />`;
+        $('cameraView').classList.remove('active');
+        $('editorView').classList.add('active');
+        renderEditorCanvas();
+      };
+      img.src = dataUrl;
+    }
+
+    function updateRecentStrip() {
+      const strip = $('recentStrip');
+      if (state.recentCaptures.length <= 1) {
+        strip.style.display = 'none';
+        return;
+      }
+      strip.style.display = 'flex';
+      strip.innerHTML = '';
+      state.recentCaptures.forEach((item, idx) => {
+        const thumb = document.createElement('img');
+        thumb.src = item.dataUrl;
+        thumb.className = 'recent-item' + (idx === 0 ? ' active' : '');
+        thumb.onclick = () => {
+          document.querySelectorAll('.recent-item').forEach((el) => el.classList.remove('active'));
+          thumb.classList.add('active');
+          const im = new Image();
+          im.onload = () => {
+            state.sourceImage = im;
+            state.specs = { ...item.specs };
+            syncSpecsInputsToUI();
+            renderEditorCanvas();
+          };
+          im.src = item.dataUrl;
+        };
+        strip.appendChild(thumb);
+      });
+    }
+
+    /* ==================== 6. FILM EMULATIONS, POLAROID EXIF & EDITOR RENDERER ==================== */
+    const FILM_RECIPES = {
+      original: { brightness: 0, contrast: 0, saturation: 0, warmth: 0, grain: 0, fade: 0, tint: null },
+      portra400: { brightness: 4, contrast: -4, saturation: 6, warmth: 10, grain: 10, fade: 8, tint: 'rgba(255, 224, 190, 0.06)' },
+      gold200: { brightness: 5, contrast: 8, saturation: 18, warmth: 22, grain: 14, fade: 4, tint: 'rgba(255, 200, 90, 0.09)' },
+      superia400: { brightness: 2, contrast: 10, saturation: 12, warmth: -6, grain: 15, fade: 6, tint: 'rgba(130, 235, 195, 0.07)' },
+      cinestill800t: { brightness: 0, contrast: 14, saturation: 10, warmth: -18, grain: 18, fade: 5, tint: 'rgba(70, 170, 255, 0.11)' },
+      velvia: { brightness: 0, contrast: 20, saturation: 34, warmth: 6, grain: 8, fade: 0, tint: 'rgba(255, 130, 190, 0.05)' },
+      hp5: { brightness: 2, contrast: 24, saturation: -100, warmth: 0, grain: 22, fade: 10, tint: null }
+    };
+
+    function renderEditorCanvas() {
+      const img = state.sourceImage;
+      const canvas = $('editorCanvas');
+      if (!img || !canvas) return;
+
+      // Limit working resolution smoothly for instant mobile performance
+      const maxDim = 1600;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+
+      // Step 1: Render Graded Photo onto temp canvas
+      const photoCanvas = document.createElement('canvas');
+      photoCanvas.width = w;
+      photoCanvas.height = h;
+      const pctx = photoCanvas.getContext('2d');
+
+      if (state.isComparingOriginal) {
+        pctx.drawImage(img, 0, 0, w, h);
+      } else {
+        const preset = FILM_RECIPES[state.film] || FILM_RECIPES.original;
+        const exp = 1 + (state.adj.exposure + preset.brightness) / 100;
+        const con = 1 + (state.adj.contrast + preset.contrast) / 100;
+        const sat = Math.max(0, 1 + (state.adj.saturation + preset.saturation) / 100);
+        const warm = state.adj.warmth + preset.warmth;
+
+        pctx.filter = `brightness(${exp.toFixed(2)}) contrast(${con.toFixed(2)}) saturate(${sat.toFixed(2)})`;
+        pctx.drawImage(img, 0, 0, w, h);
+        pctx.filter = 'none';
+
+        // Warmth / Cool shift
+        if (warm !== 0) {
+          pctx.fillStyle = warm > 0
+            ? `rgba(255, 165, 60, ${Math.min(0.28, warm / 160)})`
+            : `rgba(70, 150, 255, ${Math.min(0.28, Math.abs(warm) / 160)})`;
+          pctx.globalCompositeOperation = 'soft-light';
+          pctx.fillRect(0, 0, w, h);
+          pctx.globalCompositeOperation = 'source-over';
+        }
+
+        // Film tint & lifted blacks fade
+        if (preset.tint) {
+          pctx.fillStyle = preset.tint;
+          pctx.fillRect(0, 0, w, h);
+        }
+        if (preset.fade > 0) {
+          pctx.fillStyle = `rgba(24, 24, 28, ${preset.fade / 120})`;
+          pctx.globalCompositeOperation = 'lighten';
+          pctx.fillRect(0, 0, w, h);
+          pctx.globalCompositeOperation = 'source-over';
+        }
+
+        // Vignette
+        if (state.adj.vignette > 0) {
+          const grad = pctx.createRadialGradient(w / 2, h / 2, w * 0.28, w / 2, h / 2, Math.max(w, h) * 0.72);
+          grad.addColorStop(0, 'rgba(0,0,0,0)');
+          grad.addColorStop(1, `rgba(0,0,0,${(state.adj.vignette / 100) * 0.85})`);
+          pctx.fillStyle = grad;
+          pctx.fillRect(0, 0, w, h);
+        }
+
+        // Authentic Film Grain
+        const totalGrain = Math.min(60, state.adj.grain + preset.grain);
+        if (totalGrain > 0) {
+          const gSize = 160;
+          const gc = document.createElement('canvas');
+          gc.width = gSize;
+          gc.height = gSize;
+          const gctx = gc.getContext('2d');
+          const gData = gctx.createImageData(gSize, gSize);
+          for (let i = 0; i < gData.data.length; i += 4) {
+            const v = 128 + (Math.random() - 0.5) * 255;
+            gData.data[i] = v;
+            gData.data[i + 1] = v;
+            gData.data[i + 2] = v;
+            gData.data[i + 3] = Math.round(totalGrain * 1.15);
+          }
+          gctx.putImageData(gData, 0, 0);
+          pctx.globalCompositeOperation = 'overlay';
+          pctx.fillStyle = pctx.createPattern(gc, 'repeat');
+          pctx.fillRect(0, 0, w, h);
+          pctx.globalCompositeOperation = 'source-over';
+        }
+
+        // 90s Retro Date Stamp inside photo corner
+        if (state.showDateStamp) {
+          const stampText = $('dateStampInput').value.trim() || "'98 12 14";
+          const fontSize = Math.max(16, Math.round(w * 0.032));
+          pctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+          pctx.textAlign = 'right';
+          pctx.textBaseline = 'bottom';
+          pctx.shadowColor = 'rgba(255, 90, 0, 0.85)';
+          pctx.shadowBlur = 8;
+          pctx.fillStyle = '#ff7b1c';
+          pctx.fillText(stampText, w - Math.round(w * 0.045), h - Math.round(w * 0.04));
+          pctx.shadowBlur = 0;
+        }
+      }
+
+      // Step 2: Frame Composition (None, Gallery, Polaroid + EXIF Specs, Film 35mm)
+      const ctx = canvas.getContext('2d');
+      const frame = state.isComparingOriginal ? 'none' : state.frame;
+
+      if (frame === 'none') {
+        canvas.width = w;
+        canvas.height = h;
+        ctx.drawImage(photoCanvas, 0, 0);
+        return;
+      }
+
+      if (frame === 'film35') {
+        const sidePad = Math.round(w * 0.085);
+        const topBottomPad = Math.round(w * 0.04);
+        canvas.width = w + sidePad * 2;
+        canvas.height = h + topBottomPad * 2;
+        ctx.fillStyle = '#101012';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(photoCanvas, sidePad, topBottomPad);
+
+        // Sprocket holes
+        ctx.fillStyle = '#fafafa';
+        const holeW = Math.round(sidePad * 0.42);
+        const holeH = Math.round(holeW * 1.45);
+        const step = Math.round(holeH * 2.1);
+        for (let y = topBottomPad + 12; y < canvas.height - topBottomPad - holeH; y += step) {
+          ctx.beginPath();
+          ctx.roundRect((sidePad - holeW) / 2, y, holeW, holeH, 4);
+          ctx.roundRect(canvas.width - sidePad + (sidePad - holeW) / 2, y, holeW, holeH, 4);
+          ctx.fill();
+        }
+        return;
+      }
+
+      // Polaroid or White Gallery Frame
+      const isPolaroid = frame === 'polaroid';
+      const padSide = Math.round(w * (isPolaroid ? 0.055 : 0.075));
+      const padTop = Math.round(w * (isPolaroid ? 0.055 : 0.075));
+      const padBottom = Math.round(w * (isPolaroid ? (state.showSpecs ? 0.23 : 0.17) : (state.showSpecs ? 0.16 : 0.075)));
+
+      canvas.width = w + padSide * 2;
+      canvas.height = h + padTop + padBottom;
+
+      // Subtle warm-white photographic paper
+      ctx.fillStyle = '#FAFAFA';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Inner photo
+      ctx.drawImage(photoCanvas, padSide, padTop);
+
+      // Subtle inner hairline border around photo
+      ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padSide, padTop, w, h);
+
+      // Shot on [Device] + EXIF Specs (matching @heyashf reference)
+      if (state.showSpecs) {
+        const device = $('specDevice').value.trim() || state.specs.device || 'Smartphone Camera';
+        const iso = $('specIso').value.trim() || state.specs.iso;
+        const shutter = $('specShutter').value.trim() || state.specs.shutter;
+        const focal = $('specFocal').value.trim() || state.specs.focal;
+        const aperture = $('specAperture').value.trim() || state.specs.aperture;
+
+        const centerX = canvas.width / 2;
+        const line1Y = padTop + h + padBottom * 0.44;
+        const line2Y = line1Y + Math.round(w * 0.038);
+        const titleSize = Math.max(13, Math.round(w * 0.026));
+        const metaSize = Math.max(10, Math.round(w * 0.0195));
+
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        const prefix = 'Shot on ';
+        ctx.font = `400 ${titleSize}px Inter, -apple-system, sans-serif`;
+        const prefixW = ctx.measureText(prefix).width;
+
+        ctx.font = `700 ${titleSize}px Inter, -apple-system, sans-serif`;
+        const deviceW = ctx.measureText(device).width;
+
+        const startX = centerX - (prefixW + deviceW) / 2;
+
+        ctx.font = `400 ${titleSize}px Inter, -apple-system, sans-serif`;
+        ctx.fillStyle = '#71717A';
+        ctx.fillText(prefix, startX, line1Y);
+
+        ctx.font = `700 ${titleSize}px Inter, -apple-system, sans-serif`;
+        ctx.fillStyle = '#18181B';
+        ctx.fillText(device, startX + prefixW, line1Y);
+
+        const metaLine = [iso, shutter, focal, aperture].filter(Boolean).join('   ');
+        ctx.font = `500 ${metaSize}px "JetBrains Mono", monospace`;
+        ctx.fillStyle = '#71717A';
+        ctx.textAlign = 'center';
+        ctx.fillText(metaLine, centerX, line2Y);
+      }
+    }
+
+    async function evaluatePhotoWithAI() {
+      const canvas = $('editorCanvas');
+      if (!canvas) return;
+      const btn = $('evaluateAiBtn');
+      btn.textContent = 'Analisando...';
+      btn.disabled = true;
+      let evalTimer = null;
+
+      try {
+        // Send a clean resized version of the graded photo
+        const temp = document.createElement('canvas');
+        const scale = 640 / Math.max(canvas.width, canvas.height);
+        temp.width = Math.round(canvas.width * scale);
+        temp.height = Math.round(canvas.height * scale);
+        temp.getContext('2d').drawImage(canvas, 0, 0, temp.width, temp.height);
+        const jpg = temp.toDataURL('image/jpeg', 0.8);
+
+        const evalController = new AbortController();
+        evalTimer = setTimeout(() => evalController.abort(), 14000);
+        const resp = await fetch('/api/analyze', {
+          method: 'POST',
+          signal: evalController.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'evaluate', image: jpg })
+        });
+        clearTimeout(evalTimer);
+        const rawEvalText = await resp.text();
+        let data = {};
+        try {
+          data = rawEvalText ? JSON.parse(rawEvalText) : {};
+        } catch {
+          data = { error: `Resposta inválida do servidor (${resp.status})` };
+        }
+        if (!resp.ok) {
+          showToast(friendlyAiError(resp.status, data));
+          return;
+        }
+
+        $('critiqueTitle').textContent = data.title || 'Análise Concluída';
+        const critiqueScore = Math.max(0, Math.min(100, Math.round(Number(data.score)) || 0));
+        $('critiqueScore').textContent = `${critiqueScore}/100`;
+        $('critiqueSummary').textContent = data.summary || '';
+
+        fillList($('critiqueStrengths'), data.strengths);
+        fillList($('critiqueImprovements'), data.improvements);
+
+        state.lastAiRecipe = {
+          film: data.recommendedFilm || 'portra400',
+          adj: data.suggestedAdjustments || {}
+        };
+
+        $('critiqueModal').classList.add('active');
+      } catch (err) {
+        showToast(err && err.name === 'AbortError'
+          ? 'A análise demorou demais — tente de novo'
+          : 'Sem conexão com a IA');
+      } finally {
+        clearTimeout(evalTimer);
+        btn.textContent = '✦ Avaliar Foto com IA';
+        btn.disabled = false;
+      }
+    }
+
+    /* ==================== 7. EVENT WIRING ==================== */
+    function bindEvents() {
+      // Top camera controls
+      $('ratioBtn').onclick = () => {
+        state.ratioIndex = (state.ratioIndex + 1) % state.ratios.length;
+        const r = state.ratios[state.ratioIndex];
+        $('ratioBtn').textContent = r;
+        const vf = $('viewfinder');
+        vf.className = 'viewfinder';
+        if (r === '3:4') vf.classList.add('ratio-3-4');
+        else if (r === '1:1') vf.classList.add('ratio-1-1');
+        else if (r === '16:9') vf.classList.add('ratio-16-9');
+        else vf.classList.add('ratio-full');
+        updateTelemetry();
+        haptic(8);
+      };
+
+      $('timerBtn').onclick = () => {
+        const seq = [0, 3, 10];
+        const next = seq[(seq.indexOf(state.timerSeconds) + 1) % seq.length];
+        state.timerSeconds = next;
+        $('timerBtn').textContent = next === 0 ? '⏱' : `⏱ ${next}s`;
+        $('timerBtn').classList.toggle('icon-only', next === 0);
+        $('timerBtn').classList.toggle('active', next > 0);
+        $('timerBtn').setAttribute('aria-label', next === 0 ? 'Temporizador desligado' : `Temporizador de ${next} segundos`);
+        haptic(8);
+      };
+
+      $('coachToggleBtn').onclick = () => {
+        state.coachEnabled = !state.coachEnabled;
+        $('coachToggleBtn').classList.toggle('active', state.coachEnabled);
+        $('framedHud').style.display = state.coachEnabled ? 'flex' : 'none';
+        if (!state.coachEnabled) {
+          $('framedReticle').classList.remove('visible');
+          $('shutterBtn').classList.remove('aligned');
+        } else {
+          runFramedCoachScan(true);
+        }
+        haptic(10);
+      };
+
+      $('torchBtn').onclick = async () => {
+        if (!state.videoTrack) return;
+        state.torchOn = !state.torchOn;
+        try {
+          await state.videoTrack.applyConstraints({ advanced: [{ torch: state.torchOn }] });
+          $('torchBtn').classList.toggle('active', state.torchOn);
+        } catch {
+          state.torchOn = false;
+          showToast('Flash não disponível nesta lente');
+        }
+      };
+
+      $('flipCamBtn').onclick = () => {
+        state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+        startCamera();
+        haptic(12);
+      };
+
+      // Viewfinder Tap-to-Focus
+      $('viewfinder').addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.framed-reticle') || e.target.closest('.lens-bar') || e.target.closest('.framed-hud')) {
+          return;
+        }
+        triggerTapToFocus(e.clientX, e.clientY);
+      });
+
+      // Lens quick pills
+      document.querySelectorAll('.lens-btn').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          state.zoom = parseFloat(btn.dataset.zoom);
+          applyCameraTransforms();
+          haptic(8);
+        };
+      });
+
+      // Apply AI Recommended Zoom chip
+      $('applyZoomChip').onclick = (e) => {
+        e.stopPropagation();
+        if (state.recommendedZoom) {
+          state.zoom = state.recommendedZoom;
+          applyCameraTransforms();
+          $('applyZoomChip').style.display = 'none';
+          haptic(14);
+        }
+      };
+
+      // Pro Dock Tabs (Progressive Disclosure)
+      document.querySelectorAll('.pro-tab-btn').forEach((tab) => {
+        tab.onclick = () => {
+          document.querySelectorAll('.pro-tab-btn').forEach((t) => t.classList.remove('active'));
+          document.querySelectorAll('.pro-drawer-panel').forEach((p) => p.classList.remove('active'));
+          tab.classList.add('active');
+          $(`drawer-${tab.dataset.proTab}`).classList.add('active');
+          haptic(6);
+        };
+      });
+
+      $('zoomSlider').oninput = (e) => {
+        state.zoom = parseFloat(e.target.value);
+        applyCameraTransforms();
+      };
+
+      $('evSlider').oninput = (e) => {
+        state.ev = parseFloat(e.target.value);
+        $('evVal').textContent = state.ev >= 0 ? `+${state.ev.toFixed(1)}` : state.ev.toFixed(1);
+        applyCameraTransforms();
+      };
+
+      $('focusSlider').oninput = (e) => {
+        setFocusPercent(e.target.value);
+      };
+
+      $('peakingBtn').onclick = () => {
+        state.focusPeaking = !state.focusPeaking;
+        $('peakingBtn').classList.toggle('active', state.focusPeaking);
+        showToast(state.focusPeaking ? 'Focus Peaking ativado' : 'Focus Peaking desativado');
+      };
+
+      document.querySelectorAll('[data-grid]').forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll('[data-grid]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.gridMode = btn.dataset.grid;
+          renderGridOverlay();
+          haptic(6);
+        };
+      });
+
+      $('levelToggleBtn').onclick = () => {
+        state.levelEnabled = !state.levelEnabled;
+        $('levelToggleBtn').classList.toggle('active', state.levelEnabled);
+        $('horizonIndicator').classList.toggle('visible', state.levelEnabled);
+      };
+
+      // Shutter & AI Scan
+      $('shutterBtn').onclick = triggerShutterWithTimer;
+      $('scanAiBtn').onclick = () => {
+        state.userLockedBox = false;
+        haptic(14);
+        runFramedCoachScan(true);
+      };
+
+      // Gallery Import
+      $('openGalleryBtn').onclick = () => $('galleryInput').click();
+      $('importAnotherBtn').onclick = () => $('galleryInput').click();
+      $('galleryInput').onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const specs = await extractExifSpecs(file);
+        const reader = new FileReader();
+        reader.onload = () => openImageInEditor(reader.result, specs);
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      };
+
+      // Editor Navigation & Save
+      $('backToCamBtn').onclick = () => {
+        $('editorView').classList.remove('active');
+        $('cameraView').classList.add('active');
+      };
+
+      $('savePhotoBtn').onclick = () => {
+        const canvas = $('editorCanvas');
+        if (!canvas) return;
+        const link = document.createElement('a');
+        link.download = `FRAMELAB_${Date.now()}.jpg`;
+        link.href = canvas.toDataURL('image/jpeg', 0.96);
+        link.click();
+        showToast('Foto salva em alta resolução!');
+        haptic([12, 24]);
+      };
+
+      // Hold to Compare Original
+      const cmpBtn = $('compareOriginalBtn');
+      const startCompare = (e) => {
+        e.preventDefault();
+        state.isComparingOriginal = true;
+        renderEditorCanvas();
+      };
+      const endCompare = () => {
+        if (!state.isComparingOriginal) return;
+        state.isComparingOriginal = false;
+        renderEditorCanvas();
+      };
+      cmpBtn.addEventListener('pointerdown', startCompare);
+      cmpBtn.addEventListener('pointerup', endCompare);
+      cmpBtn.addEventListener('pointerleave', endCompare);
+      cmpBtn.addEventListener('pointercancel', endCompare);
+      cmpBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // Editor Tabs
+      document.querySelectorAll('.ed-tab').forEach((tab) => {
+        tab.onclick = () => {
+          document.querySelectorAll('.ed-tab').forEach((t) => t.classList.remove('active'));
+          document.querySelectorAll('.ed-panel').forEach((p) => p.classList.remove('active'));
+          tab.classList.add('active');
+          $(`ed-panel-${tab.dataset.edTab}`).classList.add('active');
+        };
+      });
+
+      // Film Presets
+      document.querySelectorAll('[data-film]').forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll('[data-film]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.film = btn.dataset.film;
+          renderEditorCanvas();
+          haptic(8);
+        };
+      });
+
+      // Adjustment Sliders
+      const bindAdj = (inputId, valId, key) => {
+        $(inputId).oninput = (e) => {
+          const v = parseInt(e.target.value, 10);
+          state.adj[key] = v;
+          $(valId).textContent = v;
+          renderEditorCanvas();
+        };
+      };
+      bindAdj('adjExposure', 'valExposure', 'exposure');
+      bindAdj('adjContrast', 'valContrast', 'contrast');
+      bindAdj('adjSaturation', 'valSaturation', 'saturation');
+      bindAdj('adjWarmth', 'valWarmth', 'warmth');
+      bindAdj('adjVignette', 'valVignette', 'vignette');
+      bindAdj('adjGrain', 'valGrain', 'grain');
+
+      // Frame Selector
+      document.querySelectorAll('[data-frame]').forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll('[data-frame]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.frame = btn.dataset.frame;
+          renderEditorCanvas();
+          haptic(8);
+        };
+      });
+
+      // Polaroid EXIF Specs Controls
+      $('toggleSpecs').onchange = (e) => {
+        state.showSpecs = e.target.checked;
+        $('specsInputsGrid').style.display = state.showSpecs ? 'grid' : 'none';
+        renderEditorCanvas();
+      };
+
+      ['specDevice', 'specIso', 'specShutter', 'specFocal', 'specAperture'].forEach((id) => {
+        $(id).oninput = () => {
+          if (id === 'specDevice' && $(id).value.trim()) {
+            localStorage.setItem('fl_device_name', $(id).value.trim());
+          }
+          renderEditorCanvas();
+        };
+      });
+
+      // 90s Date Stamp Controls
+      $('toggleDateStamp').onchange = (e) => {
+        state.showDateStamp = e.target.checked;
+        renderEditorCanvas();
+      };
+      $('dateStampInput').oninput = () => {
+        if (state.showDateStamp) renderEditorCanvas();
+      };
+
+      // Reset Editor
+      $('resetEditorBtn').onclick = () => {
+        state.film = 'original';
+        state.adj = { exposure: 0, contrast: 0, saturation: 0, warmth: 0, vignette: 0, grain: 0 };
+        document.querySelectorAll('[data-film]').forEach((b) => b.classList.toggle('active', b.dataset.film === 'original'));
+        ['Exposure', 'Contrast', 'Saturation', 'Warmth', 'Vignette', 'Grain'].forEach((k) => {
+          $(`adj${k}`).value = 0;
+          $(`val${k}`).textContent = '0';
+        });
+        renderEditorCanvas();
+        showToast('Edição resetada');
+      };
+
+      // AI Evaluate Photo Modal
+      $('evaluateAiBtn').onclick = evaluatePhotoWithAI;
+      $('closeCritiqueBtn').onclick = () => $('critiqueModal').classList.remove('active');
+      $('applyAiRecipeBtn').onclick = () => {
+        if (!state.lastAiRecipe) return;
+        const { film, adj } = state.lastAiRecipe;
+        if (film && FILM_RECIPES[film]) {
+          state.film = film;
+          document.querySelectorAll('[data-film]').forEach((b) => b.classList.toggle('active', b.dataset.film === film));
+        }
+        if (adj) {
+          Object.keys(state.adj).forEach((k) => {
+            if (typeof adj[k] === 'number') {
+              state.adj[k] = adj[k];
+              const cap = k.charAt(0).toUpperCase() + k.slice(1);
+              if ($(`adj${cap}`)) $(`adj${cap}`).value = adj[k];
+              if ($(`val${cap}`)) $(`val${cap}`).textContent = adj[k];
+            }
+          });
+        }
+        renderEditorCanvas();
+        $('critiqueModal').classList.remove('active');
+        showToast('Sugestão da IA aplicada!');
+      };
+    }
+
+    /* ==================== INIT ==================== */
+    function initTopbarOverflowFade() {
+      document.querySelectorAll('.top-controls').forEach((el) => {
+        const update = () => {
+          const more = el.scrollWidth > el.clientWidth + 2 &&
+            el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+          el.classList.toggle('fade-end', more);
+        };
+        el.addEventListener('scroll', update, { passive: true });
+        if ('ResizeObserver' in window) new ResizeObserver(update).observe(el);
+        window.addEventListener('resize', update);
+        update();
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initTopbarOverflowFade();
+      initDefaultDatesAndSpecs();
+      renderGridOverlay();
+      initHorizonSensor();
+      initDraggableReticle();
+      bindEvents();
+      startCamera();
+      requestAnimationFrame(runFocusPeakingLoop);
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      }
+    });
+  </script>
+</body>
+</html>

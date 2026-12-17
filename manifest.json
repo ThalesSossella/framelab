@@ -1,0 +1,18 @@
+{
+  "name": "FRAMELAB — AI Camera & Film Lab",
+  "short_name": "FRAMELAB",
+  "description": "Câmera inteligente estilo Framed com direção de enquadramento por IA, emulação de filmes analógicos e molduras Polaroid com EXIF.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%2309090b'/%3E%3Crect x='96' y='96' width='320' height='320' rx='64' fill='none' stroke='%23f59e0b' stroke-width='28'/%3E%3Ccircle cx='256' cy='256' r='64' fill='%23fafafa'/%3E%3Ccircle cx='356' cy='156' r='20' fill='%23f59e0b'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "framelab",
+  "version": "2.5.0",
+  "private": true,
+  "description": "FrameLab — AI Composition Coach & Analog Film Lab PWA",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
